@@ -28,7 +28,9 @@ WORKDIR $HOME/app
 COPY --chown=user core core
 COPY --chown=user scripts scripts
 # The models go in the image rather than on the Space's disk, so that disk can't fill up
-RUN PYTHONPATH=. python scripts/download_models.py
+# Plain HTTP downloads: the Xet downloader buffers gigabytes in memory for the answer model and
+# the build ran out of memory (3.4 GB peak with Xet, 0.75 GB without)
+RUN PYTHONPATH=. HF_HUB_DISABLE_XET=1 python scripts/download_models.py
 COPY --chown=user api api
 COPY --chown=user --from=web /web/dist web/dist
 
