@@ -2,7 +2,7 @@ import whisper
 import pydub
 import os
 
-whisper_model = "medium"
+whisper_model = "base"
 
 
 def load_model():

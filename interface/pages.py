@@ -8,22 +8,23 @@ from interface.components import (
     component_text_input,
     component_article_url,
 )
+from interface.utils import prune_audio
 
 
 def page_landing_page(container):
     with container:
-        st.header("Neural Search V2.1")
+        st.header("Neural Search V3")
 
         st.markdown(
             "This is a tool to allow indexing & search content using neural capabilities"
         )
         st.markdown(
-            "It uses the [Haystack](https://haystack.deepset.ai/overview/intro) open-source framework for building search systems"
+            "It uses the [Haystack](https://haystack.deepset.ai/) open-source framework for building search systems"
         )
         st.markdown(
-            "In this second version you can:"
+            "In this third version, rebuilt on Haystack 3, you can:"
             "\n  - Index raw text, URLs, CSVs, PDFs, Images and even audio!"
-            "\n  - Use Dense Passage Retrieval, Keyword Search pipeline and DPR Ranker pipelines"
+            "\n  - Use Keyword Search (BM25), Dense Retrieval and Dense Retrieval Ranker pipelines"
             "\n  - Search the indexed documents"
             "\n  - Read your responses out loud using the `audio_output` option!"
         )
@@ -49,6 +50,7 @@ def page_search(container):
 
         if st.button("Search"):
             with st.spinner("Searching..."):
+                prune_audio()
                 st.session_state["search_results"] = search(
                     queries=[query],
                     pipeline=st.session_state["pipeline"]["search_pipeline"],

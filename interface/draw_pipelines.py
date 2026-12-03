@@ -17,7 +17,7 @@ def get_pipeline_graph(pipeline):
     current_coordinate = (0, len(set([edge[0] for edge in G.edges()])) + 1)
     # Transform G.edges into {node : all_connected_nodes} format
     node_connections = {}
-    for in_node, out_node in G.edges():
+    for in_node, out_node in dict.fromkeys(G.edges()):
         if in_node in node_connections:
             node_connections[in_node].append(out_node)
         else:
@@ -55,6 +55,13 @@ def get_pipeline_graph(pipeline):
             fixed_pos_nodes[out_nodes[0]] = np.array(
                 [current_coordinate[0], current_coordinate[1]]
             )
+    # Components that aren't connected to anything (a single-component pipeline) go at the bottom
+    for node in G.nodes():
+        if node not in fixed_pos_nodes:
+            fixed_pos_nodes[node] = np.array(
+                [current_coordinate[0], current_coordinate[1]]
+            )
+            current_coordinate = (current_coordinate[0], current_coordinate[1] - 1)
     pos = nx.spring_layout(G, pos=fixed_pos_nodes, fixed=G.nodes(), seed=42)
     for node in G.nodes:
         G.nodes[node]["pos"] = list(pos[node])
@@ -64,7 +71,7 @@ def get_pipeline_graph(pipeline):
     node_y = []
     node_name = []
     for node in G.nodes():
-        node_name.append(G.nodes[node]["component"].name)
+        node_name.append(node)
         x, y = G.nodes[node]["pos"]
         node_x.append(x)
         node_y.append(y)
@@ -72,7 +79,7 @@ def get_pipeline_graph(pipeline):
     # Make a list of edges for plotly, including line segments that result in arrowheads
     edge_x = []
     edge_y = []
-    for edge in G.edges():
+    for edge in dict.fromkeys(G.edges()):
         start = G.nodes[edge[0]]["pos"]
         end = G.nodes[edge[1]]["pos"]
         # addEdge(start, end, edge_x, edge_y, lengthFrac=1, arrowPos = None, arrowLength=0.025, arrowAngle = 30, dotSize=20)

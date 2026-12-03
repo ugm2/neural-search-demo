@@ -1,5 +1,6 @@
 import streamlit as st
 
+from core.pipelines import MODEL_CHOICES
 from interface.draw_pipelines import get_pipeline_graph
 from interface.utils import (
     extract_text_from_file,
@@ -42,6 +43,9 @@ def component_select_pipeline(container):
             for parameter, value in pipeline_func_parameters[index_pipe].items():
                 if parameter == "audio_output":
                     continue
+                elif parameter in MODEL_CHOICES:
+                    options = MODEL_CHOICES[parameter]
+                    value = st.selectbox(parameter, options, index=options.index(value))
                 elif isinstance(value, str):
                     value = st.text_input(parameter, value)
                 elif isinstance(value, bool):
@@ -76,22 +80,6 @@ def component_select_pipeline(container):
                     "doc": pipeline_funcs[index_pipe].__doc__,
                 }
                 reset_vars_data()
-            # TODO: Use elasticsearch and remove this workaround for TFIDF
-            # Reload if Keyword Search is selected
-            elif st.session_state["pipeline"]["name"] == "Keyword Search":
-                st.session_state["pipeline_func_parameters"] = pipeline_func_parameters
-                (
-                    search_pipeline,
-                    index_pipeline,
-                ) = pipeline_funcs[
-                    index_pipe
-                ](**pipeline_func_parameters[index_pipe])
-                st.session_state["pipeline"] = {
-                    "name": selected_pipeline,
-                    "search_pipeline": search_pipeline,
-                    "index_pipeline": index_pipeline,
-                    "doc": pipeline_funcs[index_pipe].__doc__,
-                }
 
 
 def component_show_pipeline(pipeline, pipeline_name):
@@ -103,7 +91,7 @@ def component_show_pipeline(pipeline, pipeline_name):
         if pipeline["doc"] is not None:
             st.markdown(pipeline["doc"])
         fig = get_pipeline_graph(pipeline[pipeline_name])
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
 
 def component_show_search_result(container, results):
@@ -113,8 +101,8 @@ def component_show_search_result(container, results):
             st.markdown(f"**Text**: {document['text']}")
             st.markdown(f"**Document**: {document['id']}")
             st.json(document)
-            if "_split_id" in document["meta"]:
-                st.markdown(f"**Document Chunk**: {document['meta']['_split_id']}")
+            if "split_id" in document["meta"]:
+                st.markdown(f"**Document Chunk**: {document['meta']['split_id']}")
             if "score" in document:
                 st.markdown(f"**Score**: {document['score']:.3f}")
             if "content_audio" in document:

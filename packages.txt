@@ -1,1 +1,4 @@
-tesseract-ocr-all
+tesseract-ocr
+tesseract-ocr-eng
+tesseract-ocr-spa
+ffmpeg
