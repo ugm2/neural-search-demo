@@ -34,7 +34,7 @@ from core.extract import (
 from core.pipelines import MODEL_CHOICES, audio_path
 from core.rag import ANSWER_CONTEXT, ANSWER_MODEL, load_answer_model
 from core.search_index import index, search
-from core.speech import prune_audio, speak
+from core.speech import load_voices, prune_audio, speak
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 SESSION_TTL_S = 60 * 60
@@ -47,9 +47,15 @@ INT_BOUNDS = {"top_k": (1, 50), "split_word_length": (10, 500)}
 @asynccontextmanager
 async def lifespan(_app):
     nltk.download("punkt_tab", quiet=True)
-    # Load the answer model in the background, so the first RAG answer doesn't wait for it
-    threading.Thread(target=load_answer_model, daemon=True).start()
+    # Load the voices and the answer model in the background, so the first search that reads its
+    # results aloud or answers them doesn't wait for them
+    threading.Thread(target=_preload_models, daemon=True).start()
     yield
+
+
+def _preload_models():
+    load_voices()
+    load_answer_model()
 
 
 app = FastAPI(title="Neural Search", lifespan=lifespan)

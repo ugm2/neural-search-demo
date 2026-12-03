@@ -62,6 +62,11 @@ def load_voice(language: str):
     return _voices[language]
 
 
+def load_voices():
+    for language in VOICES:
+        load_voice(language)
+
+
 def speak(text: str, audio_dir: str | Path) -> Path:
     """Synthesizes the text to a WAV file in audio_dir, reusing it if it was already said."""
     language = detect_language(text)
@@ -93,8 +98,7 @@ class DocumentToSpeech:
         self.audio_dir = audio_dir
 
     def warm_up(self):
-        for language in VOICES:
-            load_voice(language)
+        load_voices()
 
     @component.output_types(documents=list[Document])
     def run(self, documents: list[Document]):
