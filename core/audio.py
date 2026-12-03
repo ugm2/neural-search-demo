@@ -1,6 +1,7 @@
-import whisper
+import tempfile
+
 import pydub
-import os
+import whisper
 
 whisper_model = "base"
 
@@ -12,11 +13,8 @@ def load_model():
 
 def audio_to_text(model, audio_file):
     audio = pydub.AudioSegment.from_file(audio_file)
-    # Export for loading later
-    audio.export("audio_tmp")
-    try:
-        audio = whisper.load_audio("audio_tmp")
-        result = whisper.transcribe(model=model, audio=audio, verbose=True)
-    finally:
-        os.remove("audio_tmp")
+    # Whisper reads audio from a path, so convert whatever came in to a WAV file first
+    with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
+        audio.export(tmp.name, format="wav")
+        result = whisper.transcribe(model=model, audio=whisper.load_audio(tmp.name))
     return result["text"]

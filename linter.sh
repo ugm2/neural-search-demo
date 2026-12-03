@@ -1,1 +1,1 @@
-python -m black app.py interface core
+python -m black api core scripts

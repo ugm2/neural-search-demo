@@ -131,3 +131,6 @@ dmypy.json
 .vscode/
 
 data/audio/
+# Web app
+web/node_modules/
+web/dist/

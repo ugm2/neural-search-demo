@@ -2,10 +2,9 @@ haystack-ai==3.5.0
 sentence-transformers-haystack==2.2.0
 sentence-transformers==6.3.0
 torch==2.15.0
-streamlit==1.68.0
-streamlit_option_menu==0.4.0
-plotly==7.2.0
-networkx==3.7
+fastapi==0.165.0
+uvicorn==0.55.0
+python-multipart==0.0.34
 pandas==3.1.2
 pillow==13.0.0
 newspaper4k==0.9.6.1
