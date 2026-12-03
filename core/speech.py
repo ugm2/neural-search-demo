@@ -9,11 +9,18 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import torch
 from haystack import Document, component
-from pocket_tts import TTSModel
 
-# Picked by reading the same English and Spanish passages on 2 CPU threads (December 2026): Pocket TTS
-# was faster than Supertonic 3 and Whisper understood it better, names included.
+_threads = torch.get_num_threads()
+from pocket_tts import TTSModel  # noqa: E402
+
+# Importing Pocket TTS sets torch to one thread for the whole process, which made the answer model
+# several times slower: put it back
+torch.set_num_threads(_threads)
+
+# Picked by reading the same English and Spanish passages on a small CPU (December 2026): Pocket TTS
+# on one thread was faster than Supertonic 3 on two, and Whisper understood it better, names included.
 # Language: (Pocket TTS model, voice). alba is CC BY 4.0; lola comes from Common Voice (CC0).
 VOICES = {"en": ("english", "alba"), "es": ("spanish", "lola")}
 
