@@ -60,7 +60,7 @@ export function App() {
   }, []);
 
   // Streams the RAG answer for a query; a newer search cancels the one in progress
-  const startAnswer = useCallback((query: string | null) => {
+  const startAnswer = useCallback((query: string | null, withAudio = false) => {
     answerAbort.current?.abort();
     if (!query) {
       setAnswer(null);
@@ -71,7 +71,13 @@ export function App() {
     const update = (change: (a: Answer) => Answer) => {
       if (!controller.signal.aborted) setAnswer((a) => (a ? change(a) : a));
     };
-    setAnswer({ query, status: "reading", text: "", sources: 0 });
+    setAnswer({
+      query,
+      status: "reading",
+      text: "",
+      sources: 0,
+      audio_pending: withAudio,
+    });
     api
       .answer(
         query,
@@ -89,9 +95,12 @@ export function App() {
               took_ms,
             })),
           onError: (error) => update((a) => ({ ...a, status: "error", error })),
+          onAudio: (audio_url) =>
+            update((a) => ({ ...a, audio_url, audio_pending: false })),
         },
         controller.signal,
       )
+      .then(() => update((a) => ({ ...a, audio_pending: false })))
       .catch((error) => {
         update((a) => ({ ...a, status: "error", error: errorText(error) }));
       });
@@ -146,7 +155,10 @@ export function App() {
             const response = await api.search(query);
             if (cancelled) return;
             setResults({ query, response });
-            startAnswer(info.answer_model ? query : null);
+            startAnswer(
+              info.answer_model ? query : null,
+              Boolean(currentParams.audio_output),
+            );
           }
           notify(
             "success",
@@ -236,7 +248,10 @@ export function App() {
       }
       lastQuery.current = query;
       setResults({ query, response });
-      startAnswer(session?.answer_model ? query : null);
+      startAnswer(
+        session?.answer_model ? query : null,
+        Boolean(currentParams?.audio_output),
+      );
     } catch (error) {
       notify("error", `Search failed: ${errorText(error)}`);
     } finally {

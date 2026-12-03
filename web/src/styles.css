@@ -2091,6 +2091,17 @@ mark {
   color: #eef0fa;
 }
 
+.answer-audio {
+  display: flex;
+  margin-top: 14px;
+}
+
+.answer-audio-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .answer-skeleton {
   display: flex;
   flex-direction: column;

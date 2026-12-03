@@ -34,7 +34,7 @@ from core.extract import (
 from core.pipelines import MODEL_CHOICES, audio_path
 from core.rag import ANSWER_CONTEXT, ANSWER_MODEL, load_answer_model
 from core.search_index import index, search
-from core.speech import prune_audio
+from core.speech import prune_audio, speak
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 SESSION_TTL_S = 60 * 60
@@ -321,6 +321,10 @@ def search_documents(
     }
 
 
+# The [1] marks that cite the documents, which aren't read out loud
+CITATION = re.compile(r"\s*\[\d+(?:,\s*\d+)*\]")
+
+
 def _sse(event: str, data) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
@@ -347,6 +351,7 @@ def answer(request: SearchRequest, x_session_id: str | None = Header(default=Non
         try:
             if not documents:
                 events.put(_sse("done", {"answer": "", "sources": 0, "took_ms": 0}))
+                events.put(None)
                 return
             result = session.answer.run(
                 {
@@ -358,11 +363,12 @@ def answer(request: SearchRequest, x_session_id: str | None = Header(default=Non
                     },
                 }
             )
+            text = result["Generator"]["replies"][0].text
             events.put(
                 _sse(
                     "done",
                     {
-                        "answer": result["Generator"]["replies"][0].text,
+                        "answer": text,
                         "sources": len(documents),
                         "took_ms": round((time.perf_counter() - started) * 1000),
                     },
@@ -370,17 +376,25 @@ def answer(request: SearchRequest, x_session_id: str | None = Header(default=Non
             )
         except Exception as error:
             events.put(_sse("error", f"Couldn't write an answer: {error}"))
+            events.put(None)
+            return
+        # With "Read results aloud" on, the answer is read too, once it's written
+        try:
+            if text and session.params.get("audio_output"):
+                path = speak(CITATION.sub("", text), audio_path)
+                events.put(_sse("audio", f"/api/audio/{path.name}"))
+        except Exception as error:
+            print(f"Couldn't read the answer out loud: {error}")
+        finally:
+            events.put(None)
 
     threading.Thread(target=generate, daemon=True).start()
 
     def stream():
         # Says right away how many documents the answer is written from
         yield _sse("start", {"sources": len(documents), "model": ANSWER_MODEL})
-        while True:
-            event = events.get()
+        while (event := events.get()) is not None:
             yield event
-            if event.startswith(("event: done", "event: error")):
-                break
 
     return StreamingResponse(
         stream(),

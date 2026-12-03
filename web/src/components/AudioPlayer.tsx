@@ -1,12 +1,23 @@
 import { Pause, Play } from "lucide-react";
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 const BARS = 22;
 
-export function AudioPlayer({ src }: { src: string }) {
+export function AudioPlayer({
+  src,
+  autoPlay = false,
+}: {
+  src: string;
+  autoPlay?: boolean;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    // The browser may refuse to play without a click first: then it waits for the play button
+    if (autoPlay) audio.current?.play().catch(() => undefined);
+  }, [autoPlay, src]);
 
   const toggle = () => {
     const element = audio.current;
@@ -36,7 +47,7 @@ export function AudioPlayer({ src }: { src: string }) {
       <audio
         ref={audio}
         src={src}
-        preload="none"
+        preload={autoPlay ? "auto" : "none"}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => {

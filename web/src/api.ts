@@ -66,6 +66,7 @@ export interface AnswerHandlers {
   onToken: (text: string) => void;
   onDone: (info: { answer: string; sources: number; took_ms: number }) => void;
   onError: (message: string) => void;
+  onAudio: (url: string) => void;
 }
 
 // The answer streams as server-sent events; EventSource can't POST, so read the stream by hand
@@ -116,6 +117,7 @@ async function answer(
           payload as { answer: string; sources: number; took_ms: number },
         );
       if (event === "error") handlers.onError(payload as string);
+      if (event === "audio") handlers.onAudio(payload as string);
     }
   }
 }

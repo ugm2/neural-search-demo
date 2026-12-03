@@ -51,6 +51,9 @@ export interface Answer {
   model?: string;
   took_ms?: number;
   error?: string;
+  // The answer read out loud, when "Read results aloud" is on
+  audio_url?: string;
+  audio_pending?: boolean;
 }
 
 export interface SearchResult {

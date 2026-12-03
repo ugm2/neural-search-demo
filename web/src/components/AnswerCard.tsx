@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CircleAlert, Sparkles } from "lucide-react";
+import { CircleAlert, LoaderCircle, Sparkles } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import type { Answer } from "../types";
+import { AudioPlayer } from "./AudioPlayer";
 
 interface Props {
   answer: Answer;
@@ -104,6 +105,27 @@ export function AnswerCard({ answer, onCite, onJump }: Props) {
             {answer.status === "writing" && <span className="caret" />}
           </motion.p>
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {answer.status === "done" &&
+          (answer.audio_url || answer.audio_pending) && (
+            <motion.div
+              className="answer-audio"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+            >
+              {answer.audio_url ? (
+                <AudioPlayer src={answer.audio_url} autoPlay />
+              ) : (
+                <span className="muted small answer-audio-pending">
+                  <LoaderCircle size={14} className="spin" /> Getting the answer
+                  ready to read aloud…
+                </span>
+              )}
+            </motion.div>
+          )}
       </AnimatePresence>
     </motion.section>
   );
