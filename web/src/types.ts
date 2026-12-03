@@ -40,6 +40,17 @@ export interface SessionInfo {
   params: Params;
   graphs: { search: Graph; index: Graph };
   documents: number;
+  answer_model: string | null;
+}
+
+export interface Answer {
+  query: string;
+  status: "reading" | "writing" | "done" | "error";
+  text: string;
+  sources: number;
+  model?: string;
+  took_ms?: number;
+  error?: string;
 }
 
 export interface SearchResult {

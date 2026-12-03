@@ -14,14 +14,15 @@ pinned: true
 
 Index text, web pages, PDFs, CSVs, images (OCR) and audio (Whisper), then search them with
 [Haystack 3](https://haystack.deepset.ai/) pipelines: BM25 keyword search, dense retrieval with
-sentence-transformers embeddings, and dense retrieval with a cross-encoder ranker. Results can be
-read out loud with [Piper](https://github.com/OHF-Voice/piper1-gpl).
+sentence-transformers embeddings, and dense retrieval with a cross-encoder ranker. Any of them can
+add RAG: a small LLM, running on the Space's CPU, answers from the top matches with citations.
+Results can be read out loud with [Piper](https://github.com/OHF-Voice/piper1-gpl).
 
 Try it [here](https://huggingface.co/spaces/ugaray96/neural-search).
 
 ### How it's built
 
-- `core/`: the Haystack pipelines, indexing and search, text extraction, speech and transcription
+- `core/`: the Haystack pipelines, indexing and search, RAG answers, text extraction, speech and transcription
 - `api/`: a FastAPI app that keeps a pipeline and an in-memory index per browser tab, and serves the web app
 - `web/`: the React app (Vite, TypeScript, Motion)
 

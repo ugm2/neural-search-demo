@@ -9,6 +9,7 @@ import { Index } from "./pages/Index";
 import { Search } from "./pages/Search";
 import { sampleDocuments } from "./samples";
 import type {
+  Answer,
   IndexResponse,
   Notice,
   Page,
@@ -41,6 +42,8 @@ export function App() {
     response: SearchResponse;
   } | null>(null);
   const [usingSamples, setUsingSamples] = useState(false);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const answerAbort = useRef<AbortController | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
 
   // What's in the index and the last query, to redo both when the pipeline changes
@@ -54,6 +57,44 @@ export function App() {
       () => setNotices((list) => list.filter((n) => n.id !== id)),
       kind === "error" ? 8000 : 5000,
     );
+  }, []);
+
+  // Streams the RAG answer for a query; a newer search cancels the one in progress
+  const startAnswer = useCallback((query: string | null) => {
+    answerAbort.current?.abort();
+    if (!query) {
+      setAnswer(null);
+      return;
+    }
+    const controller = new AbortController();
+    answerAbort.current = controller;
+    const update = (change: (a: Answer) => Answer) => {
+      if (!controller.signal.aborted) setAnswer((a) => (a ? change(a) : a));
+    };
+    setAnswer({ query, status: "reading", text: "", sources: 0 });
+    api
+      .answer(
+        query,
+        {
+          onStart: ({ sources, model }) =>
+            update((a) => ({ ...a, sources, model })),
+          onToken: (token) =>
+            update((a) => ({ ...a, status: "writing", text: a.text + token })),
+          onDone: ({ answer: text, sources, took_ms }) =>
+            update((a) => ({
+              ...a,
+              status: "done",
+              text: text || a.text,
+              sources,
+              took_ms,
+            })),
+          onError: (error) => update((a) => ({ ...a, status: "error", error })),
+        },
+        controller.signal,
+      )
+      .catch((error) => {
+        update((a) => ({ ...a, status: "error", error: errorText(error) }));
+      });
   }, []);
 
   useEffect(() => {
@@ -86,6 +127,7 @@ export function App() {
     if (!buildKey || !currentParams) return;
     let cancelled = false;
     setBuilding(true);
+    startAnswer(null);
     const timer = setTimeout(async () => {
       try {
         let info = await api.createSession(pipelineId, currentParams);
@@ -104,6 +146,7 @@ export function App() {
             const response = await api.search(query);
             if (cancelled) return;
             setResults({ query, response });
+            startAnswer(info.answer_model ? query : null);
           }
           notify(
             "success",
@@ -166,6 +209,7 @@ export function App() {
       indexed.current = clear ? items : [...indexed.current, ...items];
       lastQuery.current = null;
       setResults(null);
+      startAnswer(null);
       setUsingSamples(
         indexed.current.every((item) => item.source === "sample"),
       );
@@ -192,6 +236,7 @@ export function App() {
       }
       lastQuery.current = query;
       setResults({ query, response });
+      startAnswer(session?.answer_model ? query : null);
     } catch (error) {
       notify("error", `Search failed: ${errorText(error)}`);
     } finally {
@@ -218,7 +263,13 @@ export function App() {
           setParam={setParam}
           session={session}
           building={building}
-          busy={building || indexing || searching}
+          busy={
+            building ||
+            indexing ||
+            searching ||
+            answer?.status === "reading" ||
+            answer?.status === "writing"
+          }
         />
         <main className="main">
           <AnimatePresence mode="wait">
@@ -256,6 +307,7 @@ export function App() {
                   results={results}
                   onSearch={onSearch}
                   searching={searching}
+                  answer={answer}
                   indexing={indexing}
                   usingSamples={usingSamples}
                   onUseSamples={onUseSamples}

@@ -2,8 +2,9 @@
 Haystack Pipelines
 
 Every function defined in this module is offered as a pipeline in the sidebar, and its keyword
-arguments become the pipeline parameters. Each returns a (search_pipeline, index_pipeline) pair that
-share one in-memory document store.
+arguments become the pipeline parameters. Each returns (search_pipeline, index_pipeline,
+answer_pipeline): the first two share one in-memory document store, and the answer pipeline (RAG)
+is None unless generate_answer is on.
 """
 
 import os
@@ -25,6 +26,7 @@ from haystack_integrations.components.rankers.sentence_transformers import (
     SentenceTransformersSimilarityRanker,
 )
 
+from core.rag import answer_pipeline
 from core.speech import DocumentToSpeech
 
 data_path = "data/"
@@ -45,7 +47,9 @@ MODEL_CHOICES = {
 }
 
 
-def keyword_search(split_word_length=100, top_k=10, audio_output=False):
+def keyword_search(
+    split_word_length=100, top_k=10, audio_output=False, generate_answer=False
+):
     """
     **Keyword Search Pipeline**
 
@@ -69,7 +73,7 @@ def keyword_search(split_word_length=100, top_k=10, audio_output=False):
         search_pipeline.connect(last, "DocumentToSpeech")
 
     index_pipeline = _index_pipeline(document_store, split_word_length)
-    return search_pipeline, index_pipeline
+    return search_pipeline, index_pipeline, _answer(generate_answer)
 
 
 def dense_retrieval(
@@ -77,6 +81,7 @@ def dense_retrieval(
     embedding_model="sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
     top_k=10,
     audio_output=False,
+    generate_answer=False,
 ):
     """
     **Dense Retrieval Pipeline**
@@ -93,7 +98,7 @@ def dense_retrieval(
     if audio_output:
         search_pipeline.add_component("DocumentToSpeech", _speech())
         search_pipeline.connect(last, "DocumentToSpeech")
-    return search_pipeline, index_pipeline
+    return search_pipeline, index_pipeline, _answer(generate_answer)
 
 
 def dense_retrieval_ranker(
@@ -102,6 +107,7 @@ def dense_retrieval_ranker(
     ranker_model="cross-encoder/ms-marco-MiniLM-L6-v2",
     top_k=10,
     audio_output=False,
+    generate_answer=False,
 ):
     """
     **Dense Retrieval Ranker Pipeline**
@@ -125,7 +131,7 @@ def dense_retrieval_ranker(
     if audio_output:
         search_pipeline.add_component("DocumentToSpeech", _speech())
         search_pipeline.connect(last, "DocumentToSpeech")
-    return search_pipeline, index_pipeline
+    return search_pipeline, index_pipeline, _answer(generate_answer)
 
 
 # Builders shared by the pipelines above. Their names start with "_" so the sidebar doesn't list them.
@@ -133,6 +139,10 @@ def dense_retrieval_ranker(
 
 def _speech():
     return DocumentToSpeech(audio_dir=audio_path)
+
+
+def _answer(generate_answer):
+    return answer_pipeline() if generate_answer else None
 
 
 def _index_pipeline(document_store, split_word_length, embedder=None):

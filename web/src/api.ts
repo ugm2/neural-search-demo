@@ -61,7 +61,67 @@ function post<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+export interface AnswerHandlers {
+  onStart: (info: { sources: number; model: string }) => void;
+  onToken: (text: string) => void;
+  onDone: (info: { answer: string; sources: number; took_ms: number }) => void;
+  onError: (message: string) => void;
+}
+
+// The answer streams as server-sent events; EventSource can't POST, so read the stream by hand
+async function answer(
+  query: string,
+  handlers: AnswerHandlers,
+  signal: AbortSignal,
+): Promise<void> {
+  const headers = new Headers({
+    "X-Session-Id": sessionId(),
+    "Content-Type": "application/json",
+  });
+  const response = await fetch("/api/answer", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query }),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    let message = `Error ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") message = body.detail;
+    } catch {
+      // Keep the status
+    }
+    throw new ApiError(response.status, message);
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = /^event: (.*)$/m.exec(block)?.[1];
+      const data = /^data: (.*)$/m.exec(block)?.[1];
+      if (!event || data === undefined) continue;
+      const payload: unknown = JSON.parse(data);
+      if (event === "start")
+        handlers.onStart(payload as { sources: number; model: string });
+      if (event === "token") handlers.onToken(payload as string);
+      if (event === "done")
+        handlers.onDone(
+          payload as { answer: string; sources: number; took_ms: number },
+        );
+      if (event === "error") handlers.onError(payload as string);
+    }
+  }
+}
+
 export const api = {
+  answer,
   pipelines: () => request<PipelineSpec[]>("/api/pipelines"),
   createSession: (pipeline: string, params: Params) =>
     post<SessionInfo>("/api/session", { pipeline, params }),

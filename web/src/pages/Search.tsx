@@ -9,10 +9,12 @@ import {
   Sparkle,
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { AnswerCard } from "../components/AnswerCard";
 import { AudioPlayer } from "../components/AudioPlayer";
 import { PipelinePanel } from "../components/PipelinePanel";
 import { SAMPLE_QUERIES } from "../samples";
 import type {
+  Answer,
   PipelineSpec,
   SearchResponse,
   SearchResult,
@@ -49,11 +51,13 @@ function ResultCard({
   rank,
   query,
   best,
+  cited,
 }: {
   result: SearchResult;
   rank: number;
   query: string;
   best: number;
+  cited: boolean;
 }) {
   const score = result.score ?? 0;
   // BM25 scores aren't between 0 and 1, so the bar is relative to the best match
@@ -61,7 +65,8 @@ function ResultCard({
   const chunk = result.meta.split_id;
   return (
     <motion.li
-      className="result"
+      id={`result-${rank}`}
+      className={`result ${cited ? "result-cited" : ""}`}
       layout
       initial={{ opacity: 0, y: 20, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -108,6 +113,7 @@ interface Props {
   results: { query: string; response: SearchResponse } | null;
   onSearch: (query: string) => Promise<void>;
   searching: boolean;
+  answer: Answer | null;
   indexing: boolean;
   usingSamples: boolean;
   onUseSamples: () => Promise<void>;
@@ -117,6 +123,11 @@ interface Props {
 export function Search(props: Props) {
   const { results, session } = props;
   const [query, setQuery] = useState(results?.query ?? "");
+  const [cited, setCited] = useState<number | null>(null);
+  const answer =
+    props.answer && props.answer.query === results?.query ? props.answer : null;
+  const generating =
+    answer?.status === "reading" || answer?.status === "writing";
   const empty = !session?.documents;
 
   const submit = (event?: FormEvent, value = query) => {
@@ -166,6 +177,9 @@ export function Search(props: Props) {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
           >
+            <span className="suggestions-hint">
+              Try these with each pipeline: they don't all find the same thing
+            </span>
             {SAMPLE_QUERIES.map((suggestion, i) => (
               <motion.button
                 key={suggestion}
@@ -191,7 +205,7 @@ export function Search(props: Props) {
         spec={props.spec}
         session={session}
         kind="search"
-        active={props.searching}
+        active={props.searching || generating}
       />
 
       <AnimatePresence mode="wait">
@@ -244,6 +258,19 @@ export function Search(props: Props) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
+            <AnimatePresence>
+              {answer && (
+                <AnswerCard
+                  answer={answer}
+                  onCite={setCited}
+                  onJump={(i) =>
+                    document
+                      .getElementById(`result-${i}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                  }
+                />
+              )}
+            </AnimatePresence>
             <div className="results-head">
               <h2>
                 {results.response.results.length} match
@@ -265,6 +292,7 @@ export function Search(props: Props) {
                     result={result}
                     rank={i}
                     query={results.query}
+                    cited={cited === i}
                     best={Math.max(
                       ...results.response.results.map((r) => r.score ?? 0),
                     )}

@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import {
   ArrowRight,
   AudioLines,
+  Bot,
   FileUp,
   Layers,
   Sparkles,
@@ -27,6 +28,11 @@ const FEATURES: [LucideIcon, string, string][] = [
     Layers,
     "Compare pipelines",
     "Switch between BM25, dense retrieval and a re-ranker and watch the results change.",
+  ],
+  [
+    Bot,
+    "Get an answer",
+    "Turn on RAG and a small LLM, running right here on the CPU, answers from the top matches with citations.",
   ],
   [
     AudioLines,

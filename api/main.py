@@ -6,6 +6,8 @@ the X-Session-Id header. Sessions are dropped after an hour without use.
 """
 
 import inspect
+import json
+import queue
 import re
 import threading
 import time
@@ -16,9 +18,9 @@ from pathlib import Path
 import networkx as nx
 import nltk
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from haystack import Pipeline
+from haystack import Document, Pipeline
 from haystack.components.writers import DocumentWriter
 from pydantic import BaseModel, Field
 
@@ -30,6 +32,7 @@ from core.extract import (
     extract_text_from_url,
 )
 from core.pipelines import MODEL_CHOICES, audio_path
+from core.rag import ANSWER_CONTEXT, ANSWER_MODEL, load_answer_model
 from core.search_index import index, search
 from core.speech import prune_audio
 
@@ -44,6 +47,8 @@ INT_BOUNDS = {"top_k": (1, 50), "split_word_length": (10, 500)}
 @asynccontextmanager
 async def lifespan(_app):
     nltk.download("punkt_tab", quiet=True)
+    # Load the answer model in the background, so the first RAG answer doesn't wait for it
+    threading.Thread(target=load_answer_model, daemon=True).start()
     yield
 
 
@@ -124,6 +129,23 @@ def _graph(pipeline: Pipeline):
     }
 
 
+def _search_graph(search_pipeline: Pipeline, answer_pipeline: Pipeline | None):
+    """The search pipeline, followed by the answer pipeline that reads its documents."""
+    graph = _graph(search_pipeline)
+    if answer_pipeline is None:
+        return graph
+    answer = _graph(answer_pipeline)
+    link = {
+        "from": graph["nodes"][-1]["id"],
+        "to": answer["nodes"][0]["id"],
+        "label": "documents/documents",
+    }
+    return {
+        "nodes": graph["nodes"] + answer["nodes"],
+        "edges": graph["edges"] + [link] + answer["edges"],
+    }
+
+
 def _document_count(pipeline: Pipeline):
     for name in pipeline.graph.nodes:
         component = pipeline.get_component(name)
@@ -141,6 +163,10 @@ class Session:
     params: dict
     search: Pipeline
     index: Pipeline
+    answer: Pipeline | None
+    # The last search, which is what the answer is written from
+    last_query: str | None = None
+    last_results: list = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
     last_used: float = field(default_factory=time.time)
 
@@ -238,14 +264,20 @@ def create_session(
         raise HTTPException(404, f"Unknown pipeline {request.pipeline}")
     params = _validate_params(func, request.params)
     _evict_sessions()
-    search_pipeline, index_pipeline = func(**params)
-    session = Session(request.pipeline, params, search_pipeline, index_pipeline)
+    search_pipeline, index_pipeline, answer_pipeline = func(**params)
+    session = Session(
+        request.pipeline, params, search_pipeline, index_pipeline, answer_pipeline
+    )
     _sessions[sid] = session
     return {
         "pipeline": request.pipeline,
         "params": params,
-        "graphs": {"search": _graph(search_pipeline), "index": _graph(index_pipeline)},
+        "graphs": {
+            "search": _search_graph(search_pipeline, answer_pipeline),
+            "index": _graph(index_pipeline),
+        },
         "documents": 0,
+        "answer_model": ANSWER_MODEL if answer_pipeline else None,
     }
 
 
@@ -278,6 +310,7 @@ def search_documents(
     started = time.perf_counter()
     with session.lock:
         results = search([request.query], session.search)[0]
+        session.last_query, session.last_results = request.query, results
     for result in results:
         if "content_audio" in result:
             result["audio_url"] = f"/api/audio/{Path(result.pop('content_audio')).name}"
@@ -286,6 +319,74 @@ def search_documents(
         "results": results,
         "took_ms": round((time.perf_counter() - started) * 1000),
     }
+
+
+def _sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@app.post("/api/answer")
+def answer(request: SearchRequest, x_session_id: str | None = Header(default=None)):
+    """Write an answer from the top matches of the last search, streamed as server-sent events."""
+    session = _session(_session_id(x_session_id))
+    if session.answer is None:
+        raise HTTPException(400, "This pipeline doesn't generate answers")
+    with session.lock:
+        if session.last_query != request.query:
+            session.last_results = search([request.query], session.search)[0]
+            session.last_query = request.query
+        documents = [
+            Document(content=result["text"])
+            for result in session.last_results[:ANSWER_CONTEXT]
+        ]
+
+    events: queue.Queue = queue.Queue()
+
+    def generate():
+        started = time.perf_counter()
+        try:
+            if not documents:
+                events.put(_sse("done", {"answer": "", "sources": 0, "took_ms": 0}))
+                return
+            result = session.answer.run(
+                {
+                    "PromptBuilder": {"query": request.query, "documents": documents},
+                    "Generator": {
+                        "streaming_callback": lambda chunk: events.put(
+                            _sse("token", chunk.content)
+                        )
+                    },
+                }
+            )
+            events.put(
+                _sse(
+                    "done",
+                    {
+                        "answer": result["Generator"]["replies"][0].text,
+                        "sources": len(documents),
+                        "took_ms": round((time.perf_counter() - started) * 1000),
+                    },
+                )
+            )
+        except Exception as error:
+            events.put(_sse("error", f"Couldn't write an answer: {error}"))
+
+    threading.Thread(target=generate, daemon=True).start()
+
+    def stream():
+        # Says right away how many documents the answer is written from
+        yield _sse("start", {"sources": len(documents), "model": ANSWER_MODEL})
+        while True:
+            event = events.get()
+            yield event
+            if event.startswith(("event: done", "event: error")):
+                break
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 AUDIO_FILE = re.compile(r"^[0-9a-f]{40}\.wav$")

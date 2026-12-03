@@ -11,13 +11,15 @@ from piper.download_voices import download_voice
 
 from core.audio import load_model
 from core.pipelines import MODEL_CHOICES
+from core.rag import ANSWER_MODEL
 from core.speech import VOICE, VOICES_DIR
 
-for models in MODEL_CHOICES.values():
+for models in [*MODEL_CHOICES.values(), [ANSWER_MODEL]]:
     for model in models:
         print("Downloading", model)
         snapshot_download(
-            model, allow_patterns=["*.json", "*.txt", "*.safetensors", "*.model"]
+            model,
+            allow_patterns=["*.json", "*.txt", "*.safetensors", "*.model", "*.jinja"],
         )
 
 print("Downloading Piper voice", VOICE)

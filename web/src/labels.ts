@@ -2,6 +2,8 @@ import {
   ArrowDownToLine,
   AudioLines,
   Binary,
+  Bot,
+  ScrollText,
   Database,
   Eraser,
   ListOrdered,
@@ -21,6 +23,10 @@ export const PARAM_LABELS: Record<string, { label: string; hint: string }> = {
   },
   ranker_model: { label: "Ranker model", hint: "Re-scores the best matches" },
   audio_output: { label: "Read results aloud", hint: "Piper text-to-speech" },
+  generate_answer: {
+    label: "Answer with AI (RAG)",
+    hint: "A small LLM writes an answer from the top matches",
+  },
 };
 
 export const PIPELINE_INFO: Record<
@@ -57,6 +63,8 @@ export function componentLabel(name: string): string {
 }
 
 export function componentIcon(type: string): LucideIcon {
+  if (type.includes("Generator")) return Bot;
+  if (type.includes("PromptBuilder")) return ScrollText;
   if (type.includes("Ranker")) return ListOrdered;
   if (type.includes("Embedder")) return Binary;
   if (type.includes("Retriever")) return Database;
