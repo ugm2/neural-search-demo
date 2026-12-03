@@ -22,7 +22,10 @@ export const PARAM_LABELS: Record<string, { label: string; hint: string }> = {
     hint: "Turns text into vectors",
   },
   ranker_model: { label: "Ranker model", hint: "Re-scores the best matches" },
-  audio_output: { label: "Read results aloud", hint: "Piper text-to-speech" },
+  audio_output: {
+    label: "Read results aloud",
+    hint: "Pocket TTS, in English or Spanish",
+  },
   generate_answer: {
     label: "Answer with AI (RAG)",
     hint: "A small LLM writes an answer from the top matches",

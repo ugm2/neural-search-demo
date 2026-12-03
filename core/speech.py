@@ -1,55 +1,98 @@
-"""Read search results out loud with Piper, a fast on-CPU text-to-speech engine."""
+"""Read text out loud with Pocket TTS, Kyutai's small text-to-speech model that runs on the CPU."""
 
 import hashlib
 import os
+import re
+import threading
 import time
 import wave
 from pathlib import Path
 
+import numpy as np
 from haystack import Document, component
-from piper import PiperVoice
-from piper.download_voices import download_voice
+from pocket_tts import TTSModel
 
-# The LJSpeech voice: the same speaker as the ESPnet VITS model this demo used before.
-VOICE = "en_US-ljspeech-medium"
-VOICES_DIR = Path(os.environ.get("PIPER_VOICES_DIR", Path.home() / ".cache" / "piper"))
+# Picked by reading the same English and Spanish passages on 2 CPU threads (December 2026): Pocket TTS
+# was faster than Supertonic 3 and Whisper understood it better, names included.
+# Language: (Pocket TTS model, voice). alba is CC BY 4.0; lola comes from Common Voice (CC0).
+VOICES = {"en": ("english", "alba"), "es": ("spanish", "lola")}
 
 # Generated speech is kept long enough to play it back, then deleted, so it can't pile up on disk.
 AUDIO_MAX_AGE_S = 60 * 60
 AUDIO_MAX_BYTES = 500 * 1024 * 1024
+
+_STOP_WORDS = {
+    "en": set(
+        "the and of to is in that it was for on are with as be at this have from by or an".split()
+    ),
+    "es": set(
+        "el la los las de que y en un una es por con para del se su al lo como más pero".split()
+    ),
+}
+
+_voices: dict[str, tuple] = {}
+_load_lock = threading.Lock()
+# A model can't generate two audios at once
+_speak_locks = {language: threading.Lock() for language in VOICES}
+
+
+def detect_language(text: str) -> str:
+    """English or Spanish, whichever has more of its common words in the text."""
+    words = re.findall(r"\w+", text.lower())
+    counts = {
+        language: sum(word in stop_words for word in words)
+        for language, stop_words in _STOP_WORDS.items()
+    }
+    return max(counts, key=counts.get)
+
+
+def load_voice(language: str):
+    with _load_lock:
+        if language not in _voices:
+            model_name, voice = VOICES[language]
+            model = TTSModel.load_model(language=model_name)
+            _voices[language] = model, model.get_state_for_audio_prompt(voice)
+    return _voices[language]
+
+
+def speak(text: str, audio_dir: str | Path) -> Path:
+    """Synthesizes the text to a WAV file in audio_dir, reusing it if it was already said."""
+    language = detect_language(text)
+    key = hashlib.sha1(f"pocket:{VOICES[language]}:{text}".encode()).hexdigest()
+    path = Path(audio_dir) / f"{key}.wav"
+    if path.exists():
+        path.touch()  # fresh again, so the audio pruning keeps it
+        return path
+    model, state = load_voice(language)
+    with _speak_locks[language]:
+        audio = model.generate_audio(state, text)
+    samples = (audio.clamp(-1, 1).numpy().squeeze() * 32767).astype(np.int16)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".partial")
+    with wave.open(str(partial), "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(model.sample_rate)
+        wav_file.writeframes(samples.tobytes())
+    partial.replace(path)  # never serve a half-written file
+    return path
 
 
 @component
 class DocumentToSpeech:
     """Synthesizes each document's text to a WAV file and stores its path in `meta["audio_path"]`."""
 
-    def __init__(self, audio_dir: str, voice: str = VOICE):
-        self.audio_dir = Path(audio_dir)
-        self.voice_name = voice
-        self._voice = None
+    def __init__(self, audio_dir: str):
+        self.audio_dir = audio_dir
 
     def warm_up(self):
-        if self._voice is not None:
-            return
-        model = VOICES_DIR / f"{self.voice_name}.onnx"
-        if not model.exists():
-            VOICES_DIR.mkdir(parents=True, exist_ok=True)
-            download_voice(self.voice_name, VOICES_DIR)
-        self._voice = PiperVoice.load(model)
+        for language in VOICES:
+            load_voice(language)
 
     @component.output_types(documents=list[Document])
     def run(self, documents: list[Document]):
-        self.warm_up()
-        self.audio_dir.mkdir(parents=True, exist_ok=True)
         for doc in documents:
-            key = hashlib.sha1(f"{self.voice_name}:{doc.content}".encode()).hexdigest()
-            path = self.audio_dir / f"{key}.wav"
-            if path.exists():
-                path.touch()  # fresh again, so the audio pruning keeps it
-            else:
-                with wave.open(str(path), "wb") as wav_file:
-                    self._voice.synthesize_wav(doc.content, wav_file)
-            doc.meta["audio_path"] = str(path)
+            doc.meta["audio_path"] = str(speak(doc.content, self.audio_dir))
         return {"documents": documents}
 
 

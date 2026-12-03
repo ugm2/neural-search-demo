@@ -7,12 +7,11 @@ first search doesn't wait for a download.
 
 import nltk
 from huggingface_hub import snapshot_download
-from piper.download_voices import download_voice
 
 from core.audio import load_model
 from core.pipelines import MODEL_CHOICES
 from core.rag import ANSWER_MODEL
-from core.speech import VOICE, VOICES_DIR
+from core.speech import VOICES, load_voice
 
 for models in [*MODEL_CHOICES.values(), [ANSWER_MODEL]]:
     for model in models:
@@ -22,9 +21,9 @@ for models in [*MODEL_CHOICES.values(), [ANSWER_MODEL]]:
             allow_patterns=["*.json", "*.txt", "*.safetensors", "*.model", "*.jinja"],
         )
 
-print("Downloading Piper voice", VOICE)
-VOICES_DIR.mkdir(parents=True, exist_ok=True)
-download_voice(VOICE, VOICES_DIR)
+for language in VOICES:
+    print("Downloading the Pocket TTS voice for", language)
+    load_voice(language)
 
 print("Downloading Whisper")
 load_model()
