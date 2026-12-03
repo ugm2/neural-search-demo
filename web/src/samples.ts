@@ -34,15 +34,45 @@ const SAMPLES: [string, string][] = [
     "The first transatlantic telegraph",
     "The first telegraph cable across the Atlantic Ocean was completed in 1858, and Queen Victoria used it to send a message to President James Buchanan. The cable failed after about three weeks. A lasting connection was only made in 1866, when the giant steamship Great Eastern laid a stronger cable.",
   ],
+  // Documents that share words with the questions below without answering them, so the
+  // pipelines can be told apart: keyword search falls for shared words, dense retrieval for
+  // shared topics, and the ranker reads query and document together.
+  [
+    "Hearts, the card game",
+    "Hearts is a trick-taking card game for four players. Every heart you win counts as one penalty point, and the queen of spades counts thirteen, so the goal is to avoid taking hearts at all, unless you can take every one of them and shoot the moon.",
+  ],
+  [
+    "The blue whale",
+    "The blue whale is the largest animal that has ever lived. Its heart alone weighs about as much as a small car, and its blood vessels are wide enough for a child to crawl through. Despite its size, it feeds almost entirely on tiny krill.",
+  ],
+  [
+    "Ball python care",
+    "The ball python is a popular pet snake from West and Central Africa. When it feels threatened it curls into a tight ball with its head tucked inside. It needs a warm enclosure and eats a mouse or rat every week or two.",
+  ],
+  [
+    "Summer in Paris",
+    "Every summer the city of Paris turns the banks of the Seine into a beach, with sand, deck chairs and palm trees. Many Parisians leave the city in August, and the tower and the museums fill up with tourists instead.",
+  ],
+  [
+    "Monty Python's Flying Circus",
+    "Monty Python's Flying Circus was a British sketch comedy show that first aired on the BBC in 1969. Its six members wrote and performed absurd sketches, and they later made films such as Monty Python and the Holy Grail.",
+  ],
+  [
+    "Deep-sea fishing",
+    "Deep-sea fishing boats head far out into the ocean to catch large fish such as tuna, marlin and swordfish. Crews may spend days at sea, and the deepest lines reach a few hundred metres below the surface.",
+  ],
 ];
 
+// Each one shows a difference between the pipelines (measured on these documents, top 3):
+// keyword search misses the first three, dense retrieval misses the fourth and the ranker fixes it,
+// keyword search wins the fifth, and the blue whale fools dense retrieval in the last one.
 export const SAMPLE_QUERIES = [
-  "How do bees tell each other where the flowers are?",
-  "Why is the tower taller in summer?",
-  "Which animal has blue blood?",
-  "Who created Python?",
+  "Who went to the bottom of the sea first?",
   "deepest point in the ocean",
   "What colour is oxygen in the sky?",
+  "Which comedy group gave its name to software?",
+  "What happens to iron when it gets hot?",
+  "Which animal has blue blood?",
 ];
 
 export function sampleDocuments(): QueueItem[] {
